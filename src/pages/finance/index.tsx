@@ -1590,6 +1590,105 @@ function ReportsTab({ ledger, inKind }: { ledger: LedgerRow[]; inKind: InKindRow
   );
 }
 
+function exportOverviewExcel(rows: OverviewRow[]) {
+  const periods = Array.from(new Set(rows.map((r) => r.period))).sort();
+  const cats = new Map<string, { name: string; isAsset: boolean; sort: number; byPeriod: Record<string, number>; total: number }>();
+  const spentBy: Record<string, number> = {};
+  const receivedBy: Record<string, number> = {};
+  let grandSpent = 0;
+  for (const r of rows) {
+    const t = num(r.total);
+    if (r.entry_type === 'credit') {
+      receivedBy[r.period] = (receivedBy[r.period] ?? 0) + t;
+      continue;
+    }
+    let c = cats.get(r.category);
+    if (!c) {
+      c = { name: r.category, isAsset: r.is_asset, sort: r.sort_order, byPeriod: {}, total: 0 };
+      cats.set(r.category, c);
+    }
+    c.byPeriod[r.period] = (c.byPeriod[r.period] ?? 0) + t;
+    c.total += t;
+    spentBy[r.period] = (spentBy[r.period] ?? 0) + t;
+    grandSpent += t;
+  }
+  const grandReceived = Object.values(receivedBy).reduce((s, v) => s + v, 0);
+  const list = Array.from(cats.values()).sort((a, b) => a.sort - b.sort);
+
+  const header = ['Category', ...periods.map((p) => monthLabel(p)), 'Total', '% of spending'];
+  const body = list.map((c) => [
+    c.isAsset ? `${c.name} (asset)` : c.name,
+    ...periods.map((p) => (c.byPeriod[p] ? c.byPeriod[p] : null)),
+    c.total,
+    grandSpent ? Number(((c.total / grandSpent) * 100).toFixed(1)) : 0,
+  ]);
+  const out: (string | number | null)[][] = [
+    header,
+    ...body,
+    ['Total spent', ...periods.map((p) => spentBy[p] ?? 0), grandSpent, null],
+    ['Received', ...periods.map((p) => receivedBy[p] ?? 0), grandReceived, null],
+    ['Net', ...periods.map((p) => (receivedBy[p] ?? 0) - (spentBy[p] ?? 0)), grandReceived - grandSpent, null],
+  ];
+  downloadExcel(`Sitavan_Overview_${todayStr()}.xlsx`, 'Overview', out, [28, ...periods.map(() => 12), 14, 14]);
+}
+
+function exportPledgesExcel(rows: PledgeRow[]) {
+  const header = ['Donor', 'Month covered', 'Pledged', 'Received', 'Still due', 'Progress %'];
+  const body = rows.map((r) => {
+    const pledged = num(r.pledged_amount);
+    const received = num(r.disbursed);
+    return [
+      r.pledger === 'Unassigned' ? 'Not assigned yet' : r.pledger,
+      monthLabel(r.pledged_for),
+      pledged,
+      received,
+      pledged - received,
+      pledged > 0 ? Math.min(100, Math.round((received / pledged) * 100)) : 0,
+    ];
+  });
+  const totalPledged = rows.reduce((s, r) => s + num(r.pledged_amount), 0);
+  const totalReceived = rows.reduce((s, r) => s + num(r.disbursed), 0);
+  downloadExcel(
+    `Sitavan_Pledges_${todayStr()}.xlsx`,
+    'Pledges',
+    [header, ...body, ['Total', '', totalPledged, totalReceived, totalPledged - totalReceived, null]],
+    [30, 16, 14, 14, 14, 12]
+  );
+}
+
+function exportInKindExcel(rows: InKindRow[]) {
+  const header = ['Type', 'Date', 'Donor', 'Item / details', 'Qty', 'Unit', 'Value (₹)'];
+  const sorted = [...rows].sort(
+    (a, b) => (a.donated_on ?? '').localeCompare(b.donated_on ?? '') || a.id - b.id
+  );
+  const body = sorted.map((r) => [
+    r.kind === 'printing' ? 'Printing saved' : 'Material',
+    r.donated_on ? dateLabel(r.donated_on) : '',
+    r.donor ?? '',
+    r.item,
+    r.quantity != null ? num(r.quantity) : null,
+    r.uom ?? '',
+    r.nominal_value != null ? num(r.nominal_value) : null,
+  ]);
+  const sumOf = (kind: InKindRow['kind']) =>
+    rows.filter((r) => r.kind === kind).reduce((s, r) => s + num(r.nominal_value), 0);
+  const materials = sumOf('material');
+  const printing = sumOf('printing');
+  downloadExcel(
+    `Sitavan_InKind_${todayStr()}.xlsx`,
+    'In-kind',
+    [
+      header,
+      ...body,
+      [],
+      ['', '', '', 'Materials donated', null, '', materials],
+      ['', '', '', 'Printing saved', null, '', printing],
+      ['', '', '', 'Total in-kind value', null, '', materials + printing],
+    ],
+    [16, 14, 30, 60, 10, 10, 14]
+  );
+}
+
 export default function Finance() {
   const { isAdmin } = useAuth();
   const categoriesQuery = useQuery({
@@ -1665,13 +1764,37 @@ export default function Finance() {
         />
       </TabsContent>
       <TabsContent value="overview">
-        <OverviewTab rows={overview.data ?? []} />
+        <div className="space-y-4">
+          <div className="flex justify-end">
+            <Button variant="outline" onClick={() => exportOverviewExcel(overview.data ?? [])}>
+              <FileSpreadsheet className="mr-2 h-4 w-4" />
+              Export Excel
+            </Button>
+          </div>
+          <OverviewTab rows={overview.data ?? []} />
+        </div>
       </TabsContent>
       <TabsContent value="pledges">
-        <PledgesTab rows={pledgeRows.data ?? []} isAdmin={isAdmin} />
+        <div className="space-y-4">
+          <div className="flex justify-end">
+            <Button variant="outline" onClick={() => exportPledgesExcel(pledgeRows.data ?? [])}>
+              <FileSpreadsheet className="mr-2 h-4 w-4" />
+              Export Excel
+            </Button>
+          </div>
+          <PledgesTab rows={pledgeRows.data ?? []} isAdmin={isAdmin} />
+        </div>
       </TabsContent>
       <TabsContent value="inkind">
-        <InKindTab rows={inKind.data ?? []} />
+        <div className="space-y-4">
+          <div className="flex justify-end">
+            <Button variant="outline" onClick={() => exportInKindExcel(inKind.data ?? [])}>
+              <FileSpreadsheet className="mr-2 h-4 w-4" />
+              Export Excel
+            </Button>
+          </div>
+          <InKindTab rows={inKind.data ?? []} />
+        </div>
       </TabsContent>
       <TabsContent value="reports">
         <ReportsTab ledger={ledger.data ?? []} inKind={inKind.data ?? []} />
