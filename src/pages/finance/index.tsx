@@ -151,6 +151,21 @@ const NEW = '__new__';
 
 const todayStr = () => new Date().toLocaleDateString('en-CA');
 
+
+// Downloads a table of rows as an Excel file (same xlsx package the Reports tab uses).
+function downloadExcel(
+  filename: string,
+  sheetName: string,
+  rows: (string | number | null)[][],
+  colWidths?: number[]
+) {
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  if (colWidths) ws['!cols'] = colWidths.map((wch) => ({ wch }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, sheetName);
+  XLSX.writeFile(wb, filename);
+}
+
 const selectClass =
   'h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring';
 
@@ -553,6 +568,25 @@ function LedgerTab({
   const spent = filtered.reduce((s, r) => s + num(r.expense), 0);
   const isAll = month === 'all' && category === 'all' && !search.trim();
 
+  
+  const exportExcel = () => {
+    const header = ['Date', 'Details', 'Category', 'Received', 'Spent', 'Balance'];
+    const body = filtered.map((r) => [
+      dateLabel(r.entry_date),
+      r.entry_type === 'credit' ? [r.party, r.description].filter(Boolean).join(' · ') : r.description ?? '',
+      r.category ?? 'Money received',
+      r.credit != null ? num(r.credit) : null,
+      r.expense != null ? num(r.expense) : null,
+      num(r.balance),
+    ]);
+    downloadExcel(
+      `Sitavan_Ledger_${todayStr()}.xlsx`,
+      'Ledger',
+      [header, ...body, ['', `Total (${filtered.length} entries)`, '', received, spent, null]],
+      [14, 70, 24, 14, 14, 14]
+    );
+  };
+
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['fin-ledger'] });
     queryClient.invalidateQueries({ queryKey: ['fin-overview'] });
@@ -586,14 +620,18 @@ function LedgerTab({
 
   return (
     <div className="space-y-4">
-      {isAdmin && (
-        <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" onClick={exportExcel}>
+          <FileSpreadsheet className="mr-2 h-4 w-4" />
+          Export Excel
+        </Button>
+        {isAdmin && (
           <Button onClick={() => setDialog({ record: null })}>
             <Plus className="mr-2 h-4 w-4" />
             Add entry
           </Button>
-        </div>
-      )}
+        )}
+      </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
         <SummaryCard
