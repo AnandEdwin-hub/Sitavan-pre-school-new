@@ -118,7 +118,7 @@ function App() {
                   <Route path="holidays" element={<RequireRole allow={ADMIN_ONLY}><HolidayManager /></RequireRole>} />
                 </Route>
 
-                <Route path="/finance" element={<RequireRole allow={ALL}><Finance /></RequireRole>} />
+                <Route path="/finance" element={<RequireRole allow={ADMIN_VIEWER}><Finance /></RequireRole>} />
                 <Route path="/qr-badges" element={<RequireRole allow={ADMIN_ONLY}><QRBadges /></RequireRole>} />
                 <Route path="/settings" element={<RequireRole allow={ADMIN_ONLY}><Settings /></RequireRole>} />
 
