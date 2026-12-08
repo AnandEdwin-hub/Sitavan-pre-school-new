@@ -11,6 +11,8 @@ import { format, startOfMonth, endOfMonth } from 'date-fns';
 
 const PRESENT_STATUSES = ['Present', 'Late', 'Very Late', 'Half Day'];
 const NON_WORKING = ['Holiday', 'Weekly Holiday'];
+const ABSENT_STATUSES = ['Absent']; // keep identical to Reports.tsx
+const COUNTABLE = [...PRESENT_STATUSES, ...ABSENT_STATUSES];
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   'Very Late': { label: 'LL', cls: 'bg-orange-100 text-orange-700' },
   'Late': { label: 'L', cls: 'bg-amber-100 text-amber-700' },
@@ -165,11 +167,11 @@ const lateAbsentToday = useMemo(() => {
 }, [todayAttendance, staffToday, students, staffList, volunteerList]);
 
   const monthAvg = useMemo(() => {
-    const recs = monthAttendance.filter(a => !NON_WORKING.includes(a.status));
+    const recs = monthAttendance.filter(a => activeStudentIds.has(a.student_id) && COUNTABLE.includes(a.status));
     if (recs.length === 0) return 0;
     const presentTotal = recs.filter(a => PRESENT_STATUSES.includes(a.status)).length;
     return Math.round((presentTotal / recs.length) * 100);
-  }, [monthAttendance]);
+  }, [monthAttendance, students]);
 
   // Monthly attendance % for Jan–Dec of the current year
   const monthlyStats = useMemo(() => {
@@ -177,13 +179,13 @@ const lateAbsentToday = useMemo(() => {
       const monthDate = new Date(year, i, 1);
       const key = format(monthDate, 'yyyy-MM');
       const recs = yearAttendance.filter(
-        a => String(a.date).startsWith(key) && !NON_WORKING.includes(a.status)
+        a => String(a.date).startsWith(key) && activeStudentIds.has(a.student_id) && COUNTABLE.includes(a.status)
       );
       const present = recs.filter(a => PRESENT_STATUSES.includes(a.status)).length;
       const pct = recs.length > 0 ? Math.round((present / recs.length) * 100) : null;
       return { name: format(monthDate, 'MMM'), pct };
     });
-  }, [yearAttendance, totalStudentsCount, year]);
+  }, [yearAttendance, students, year]);
 
   return (
     <div className="space-y-6">
