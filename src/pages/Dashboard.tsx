@@ -110,7 +110,7 @@ const { data: monthAttendance = [] } = useQuery({
       while (true) {
         const { data, error } = await supabase
           .from('attendance')
-          .select('date,status')
+          .select('student_id,date,status')
           .gte('date', `${year}-01-01`)
           .lte('date', `${year}-12-31`)
           .range(from, from + pageSize - 1);
