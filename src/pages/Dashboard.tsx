@@ -11,7 +11,7 @@ import { format, startOfMonth, endOfMonth } from 'date-fns';
 
 const PRESENT_STATUSES = ['Present', 'Late', 'Very Late', 'Half Day'];
 const NON_WORKING = ['Holiday', 'Weekly Holiday'];
-const ABSENT_STATUSES = ['Absent']; // keep identical to Reports.tsx
+const ABSENT_STATUSES = ['Absent', 'Sick']; // keep identical to Reports.tsx
 const COUNTABLE = [...PRESENT_STATUSES, ...ABSENT_STATUSES];
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   'Very Late': { label: 'LL', cls: 'bg-orange-100 text-orange-700' },
